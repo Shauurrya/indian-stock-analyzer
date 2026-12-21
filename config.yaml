@@ -1,0 +1,43 @@
+# ============================================================
+#  Indian Stock Analyzer — user-editable configuration
+#  DISCLAIMER: For analysis only. No trades are placed.
+# ============================================================
+
+# --- Price filter (INR) ---
+MAX_PRICE: 2000      # Maximum stock price (₹) — easy to edit
+MIN_PRICE: 1         # Minimum stock price (₹) — easy to edit
+
+# --- Portfolio ---
+BUDGET: 2000         # Budget per stock (₹) used to calculate share count
+TOP_N: 20            # How many top stocks to show (10-20 recommended)
+
+# --- Score weights (must sum to 1.0) ---
+WEIGHTS:
+  fundamentals: 0.40
+  technical:    0.40
+  risk:         0.20
+
+# --- Data sources & verification ---
+USE_SCREENER: true         # Fetch ROCE/ROE/growth from Screener.in respectfully
+USE_MONEYCONTROL: true     # Cross-check live prices via Moneycontrol
+USE_NSE: true              # Try NSE/NiftyIndices for Nifty 200 list & live quote
+PRICE_MISMATCH_PCT: 5.0    # Flag when sources differ by more than this %
+
+# --- Data cache & rate limiter ---
+CACHE_TTL_HOURS: 4         # Cache time-to-live in hours
+CACHE_DIR: ".cache"        # Cache directory (relative to project root)
+REQUEST_DELAY_SEC: 0.35    # Polite delay between external HTTP requests (seconds)
+REQUEST_TIMEOUT_SEC: 15    # Timeout per HTTP/yfinance request (seconds)
+MAX_WORKERS: 4             # Bounded parallel fetch workers (1-8)
+
+# --- Universe limit ---
+# Set to 0 to analyze all Nifty 200 stocks; set > 0 (e.g. 20) for quick testing
+TEST_STOCK_LIMIT: 0
+
+# --- Backtest ---
+BACKTEST_YEARS: 2          # Years of history for backtest (1-2 years)
+BACKTEST_COST_BPS: 15.0    # One-way brokerage/STT/charges in bps (0.15% per trade side)
+BACKTEST_SLIPPAGE_BPS: 10.0 # One-way slippage in bps (0.10% per trade side)
+
+# --- Scheduler (optional) ---
+SCHEDULE_TIME_IST: "15:35" # Daily run time (IST) after 3:30 PM market close

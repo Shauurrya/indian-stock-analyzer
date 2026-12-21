@@ -1,0 +1,47 @@
+Build me a stock analysis and recommendation tool for Indian equities in Python. It must NOT place any trades. It only analyzes data and tells me which stocks look best to invest in. Build it end to end, run it, test it, and fix any errors until it works.
+
+## Goal
+Every time I run it, it should analyze the top 200 companies in India (NSE-listed, by market cap, e.g. Nifty 200) and output a ranked list of the best ones to invest in right now, with reasons.
+
+## My constraints
+- Budget is small: I invest at most ₹1,000 to ₹2,000 per share/stock.
+- Only recommend stocks whose current price is ≤ ₹2,000 (make MAX_PRICE and MIN_PRICE easy-to-edit config values).
+- For each recommendation, show the price, how many shares I can buy for ₹2,000, and the approximate amount.
+
+## Data sources (use 3-4, with fallback if one fails)
+1. yfinance (Yahoo Finance) with NSE tickers ending in .NS: historical prices and basic fundamentals
+2. NSE India data via nsepython or jugaad-data: live prices, Nifty 200 constituents list
+3. Screener.in: fundamentals (P/E, ROE, ROCE, debt/equity, profit growth), only if it can be done respectfully
+4. Google Finance or Moneycontrol: cross-check current prices
+Cross-verify prices between at least 2 sources and flag big mismatches. Use caching, rate limiting, and retries so I don't get blocked. Respect each site's terms of service.
+
+## Analysis to perform for each stock
+Technical:
+- 50/200 day moving averages (golden/death cross)
+- RSI (14), MACD, Bollinger Bands
+- Volume trend, 52-week high/low position
+- Momentum over 1, 3, 6 months
+Fundamental:
+- P/E vs sector average, P/B, ROE, ROCE
+- Debt-to-equity, revenue and profit growth, dividend yield
+Risk:
+- Volatility (std dev), max drawdown, beta
+
+## Scoring
+- Give each stock a 0-100 score: 40% fundamentals, 40% technicals, 20% risk (make the weights configurable).
+- Rank them and show the top 10-20 that fit my price limit.
+- For each: score, price, buy zone, a simple stop-loss level, and a 2-3 line plain-English reason.
+- Label each as Strong Buy / Buy / Hold / Avoid.
+
+## Output
+- Clean terminal table, plus an Excel/CSV report and an HTML dashboard with charts (price + moving averages + RSI) for each top pick.
+- Show the timestamp, data sources used, and any stocks skipped due to missing data.
+- Add a disclaimer that this is not financial advice.
+
+## Engineering requirements
+- Clear folder structure, requirements.txt, a config file, and a README with setup and run steps for Windows.
+- Handle errors, missing data, and market holidays gracefully.
+- Add a simple backtest of the scoring method on the last 1-2 years so I can see if it would have worked.
+- Optional: a scheduler to run daily after market close (3:30 PM IST) and a simple one-click run script.
+
+Start by showing me your plan, then build, run, and verify everything works. Tell me exactly how to run it when done.

@@ -1,0 +1,9 @@
+.cache/
+.pytest_cache/
+reports/
+tests/
+__pycache__/
+*.pyc
+stock_analyzer.log
+objective.txt
+*.bat

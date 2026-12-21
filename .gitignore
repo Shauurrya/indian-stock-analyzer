@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.cache/
+.pytest_cache/
+reports/
+*.log
+.vercel/
+.env
+.env.*
