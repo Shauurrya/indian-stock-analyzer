@@ -193,7 +193,7 @@ def analyze_batch():
     init_cache(
         cache_dir=cfg.get("CACHE_DIR", ".cache"),
         ttl_hours=float(cfg.get("CACHE_TTL_HOURS", 4)),
-        delay_sec=float(cfg.get("REQUEST_DELAY_SEC", 0.35)),
+        delay_sec=0.05 if IS_VERCEL else float(cfg.get("REQUEST_DELAY_SEC", 0.35)),
     )
     if clear_cache:
         get_cache().clear()
@@ -204,8 +204,9 @@ def analyze_batch():
     use_moneycontrol = bool(cfg.get("USE_MONEYCONTROL", True))
     use_nse = bool(cfg.get("USE_NSE", True))
     mismatch_pct = float(cfg.get("PRICE_MISMATCH_PCT", 5.0))
-    timeout_sec = min(float(cfg.get("REQUEST_TIMEOUT_SEC", 15.0)), 12.0 if IS_VERCEL else 15.0)
-    workers = min(int(cfg.get("MAX_WORKERS", 4)), 6, max(len(tickers), 1))
+    timeout_sec = 5.0 if IS_VERCEL else float(cfg.get("REQUEST_TIMEOUT_SEC", 15.0))
+    retries = 1 if IS_VERCEL else 3
+    workers = min(6 if IS_VERCEL else int(cfg.get("MAX_WORKERS", 4)), 6, max(len(tickers), 1))
 
     entries = []
     skipped = []
@@ -222,14 +223,17 @@ def analyze_batch():
             max_price_hint=max_price,
             min_price_hint=min_price,
             timeout_sec=timeout_sec,
+            retries=retries,
         )
         return ticker, sd, m
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        futs = [pool.submit(_fetch_one, t) for t in tickers]
-        for fut in concurrent.futures.as_completed(futs):
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=workers)
+    fut_to_ticker = {pool.submit(_fetch_one, t): t for t in tickers}
+    try:
+        for fut in concurrent.futures.as_completed(fut_to_ticker, timeout=45.0 if IS_VERCEL else 90.0):
+            ticker_name = fut_to_ticker[fut]
             try:
-                ticker, sd, m = fut.result()
+                ticker, sd, m = fut.result(timeout=1.0)
                 if sd is None:
                     skipped.append(ticker)
                     continue
@@ -249,7 +253,15 @@ def analyze_batch():
                     "history": _compact_history(sd["history"]),
                 })
             except Exception as e:
-                logger.warning(f"[api] Batch item error: {e}")
+                logger.warning(f"[api] Batch item error ({ticker_name}): {e}")
+                skipped.append(ticker_name)
+    except concurrent.futures.TimeoutError:
+        for fut, t in fut_to_ticker.items():
+            if not fut.done():
+                logger.warning(f"[api] Batch timeout skipping {t}")
+                skipped.append(t)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     return jsonify({"entries": entries, "skipped": skipped})
 

@@ -98,7 +98,7 @@ def _parse_float(text: str | None) -> Optional[float]:
         return None
 
 
-def fetch_history(ticker: str, period: str = "2y", timeout_sec: float = 15.0) -> Optional[pd.DataFrame]:
+def fetch_history(ticker: str, period: str = "2y", timeout_sec: float = 15.0, retries: int = 3) -> Optional[pd.DataFrame]:
     """Fetch OHLCV price history via yfinance."""
     if not _YF_AVAILABLE:
         return None
@@ -118,7 +118,7 @@ def fetch_history(ticker: str, period: str = "2y", timeout_sec: float = 15.0) ->
         return t.history(period=period, auto_adjust=True, timeout=timeout_sec)
 
     try:
-        df = _retry(_fetch)
+        df = _retry(_fetch, retries=retries)
         if df is None or df.empty:
             logger.warning(f"[fetcher] No history for {ticker}")
             return None
@@ -133,7 +133,7 @@ def fetch_history(ticker: str, period: str = "2y", timeout_sec: float = 15.0) ->
         return None
 
 
-def fetch_info(ticker: str, timeout_sec: float = 15.0) -> Optional[dict]:
+def fetch_info(ticker: str, timeout_sec: float = 15.0, retries: int = 2) -> Optional[dict]:
     """Fetch fundamental info dict via yfinance with bounded timeout."""
     if not _YF_AVAILABLE:
         return None
@@ -152,7 +152,7 @@ def fetch_info(ticker: str, timeout_sec: float = 15.0) -> Optional[dict]:
         return _call_with_timeout(lambda: yf.Ticker(ticker).info, timeout_sec=timeout_sec)
 
     try:
-        info = _retry(_fetch, retries=2)
+        info = _retry(_fetch, retries=retries)
         if not info:
             logger.warning(f"[fetcher] Empty info for {ticker}")
             return None
@@ -367,12 +367,13 @@ def fetch_stock_data(
     max_price_hint: Optional[float] = None,
     min_price_hint: Optional[float] = None,
     timeout_sec: float = 15.0,
+    retries: int = 3,
 ) -> Optional[dict]:
     """
     Master fetch combining up to 4 sources with bounded timeouts.
     Returns None if critical price history is missing.
     """
-    history = fetch_history(ticker, timeout_sec=timeout_sec)
+    history = fetch_history(ticker, timeout_sec=timeout_sec, retries=retries)
     if history is None or len(history) < 50:
         logger.warning(
             f"[fetcher] Insufficient history for {ticker} "
@@ -380,7 +381,7 @@ def fetch_stock_data(
         )
         return None
 
-    info = fetch_info(ticker, timeout_sec=timeout_sec) or {}
+    info = fetch_info(ticker, timeout_sec=timeout_sec, retries=min(retries, 2)) or {}
     yf_price = float(history["Close"].iloc[-1])
 
     sources_used: List[str] = ["yfinance"]

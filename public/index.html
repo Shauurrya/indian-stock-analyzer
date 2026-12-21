@@ -437,36 +437,64 @@
 
         if (!tickers.length) throw new Error('Empty universe returned.');
 
-        const batchSize = 12;
+        const batchSize = 6;
+        const chunks = [];
+        for (let i = 0; i < tickers.length; i += batchSize) {
+          chunks.push(tickers.slice(i, i + batchSize));
+        }
+
         const allEntries = [];
         const allSkipped = [];
         let clearedOnce = false;
         const clearCache = $('cfgClearCache').checked;
+        let completedTickers = 0;
 
-        for (let i = 0; i < tickers.length; i += batchSize) {
-          if (abortRun) throw new Error('Cancelled by user.');
-          const chunk = tickers.slice(i, i + batchSize);
-          const pct = Math.round((i / tickers.length) * 90);
-          $('progressBar').style.width = `${Math.max(pct, 5)}%`;
-          $('progressPct').textContent = `${pct}%`;
-          $('progressText').textContent = `Fetching live data: ${i + 1}-${Math.min(i + batchSize, tickers.length)} of ${tickers.length} (${chunk[0].replace('.NS','')}, ...)`;
-
-          const bRes = await fetch('/api/analyze-batch', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              tickers: chunk,
-              meta,
-              config: cfg,
-              clear_cache: clearCache && !clearedOnce,
-            }),
-          });
+        async function fetchChunkWithRetry(chunk) {
+          const doClear = clearCache && !clearedOnce;
           clearedOnce = true;
-          const bData = await bRes.json();
-          if (!bRes.ok) throw new Error(bData.error || 'Batch fetch failed');
-          allEntries.push(...(bData.entries || []));
-          allSkipped.push(...(bData.skipped || []));
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const bRes = await fetch('/api/analyze-batch', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  tickers: chunk,
+                  meta,
+                  config: cfg,
+                  clear_cache: doClear && attempt === 0,
+                }),
+              });
+              const bData = await bRes.json();
+              if (!bRes.ok) throw new Error(bData.error || `HTTP ${bRes.status}`);
+              return bData;
+            } catch (err) {
+              if (attempt === 1) {
+                return { entries: [], skipped: chunk };
+              }
+            }
+          }
+          return { entries: [], skipped: chunk };
         }
+
+        // Run up to 2 chunks concurrently for speed without overloading Vercel or upstreams
+        let cursor = 0;
+        const concurrency = 2;
+        async function worker() {
+          while (cursor < chunks.length && !abortRun) {
+            const idx = cursor++;
+            const chunk = chunks[idx];
+            const bData = await fetchChunkWithRetry(chunk);
+            allEntries.push(...(bData.entries || []));
+            allSkipped.push(...(bData.skipped || []));
+            completedTickers += chunk.length;
+            const pct = Math.min(90, Math.round((completedTickers / tickers.length) * 90));
+            $('progressBar').style.width = `${Math.max(pct, 5)}%`;
+            $('progressPct').textContent = `${pct}%`;
+            $('progressText').textContent = `Fetched ${Math.min(completedTickers, tickers.length)} of ${tickers.length} stocks (${allEntries.length} ok)...`;
+          }
+        }
+        await Promise.all(Array.from({ length: Math.min(concurrency, chunks.length) }, () => worker()));
+        if (abortRun) throw new Error('Cancelled by user.');
 
         $('progressBar').style.width = '94%';
         $('progressPct').textContent = '94%';
